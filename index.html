@@ -1,0 +1,593 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Interactive Bearing Study App</title>
+    <style>
+        :root {
+            --bg-color: #fcfcfc;
+            --text-color: #333;
+            --accent-blue: #0099ff;
+            --accent-red: #dc143c;
+            --accent-green: #00aa00;
+            --border-color: #ccc;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            padding: 20px;
+        }
+
+        .container {
+            display: flex;
+            flex-wrap: wrap;
+            background: white;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+            border-radius: 12px;
+            padding: 30px;
+            gap: 40px;
+            max-width: 900px;
+            width: 100%;
+        }
+
+        /* Left Side: The Compass */
+        .compass-area {
+            flex: 1;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-width: 300px;
+            user-select: none;
+        }
+
+        svg {
+            width: 350px;
+            height: 350px;
+            cursor: pointer;
+            /* Prevent touch scrolling while interacting */
+            touch-action: none; 
+        }
+
+        text {
+            font-family: sans-serif;
+            font-size: 14px;
+            text-anchor: middle;
+            dominant-baseline: middle;
+        }
+
+        .cardinal-label { font-size: 18px; font-weight: bold; }
+        .sub-cardinal-label { font-size: 14px; fill: #666; }
+
+        /* The dynamic elements */
+        #needle {
+            stroke: var(--accent-blue);
+            stroke-width: 4;
+            fill: var(--accent-blue);
+            transition: transform 0.1s ease-out;
+        }
+
+        #true-arc {
+            fill: none;
+            stroke: var(--accent-red);
+            stroke-width: 2;
+        }
+
+        #compass-arc {
+            fill: none;
+            stroke: var(--accent-green);
+            stroke-width: 2;
+        }
+
+        #true-label { fill: var(--accent-red); font-weight: bold; font-size: 16px; }
+        #compass-label { fill: var(--accent-green); font-weight: bold; font-size: 16px; }
+
+        /* Right Side: Controls */
+        .controls-area {
+            flex: 1;
+            min-width: 280px;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        h1 { margin-top: 0; font-size: 24px; color: #444; }
+
+        .data-group {
+            background: #f4f4f4;
+            padding: 15px;
+            border-radius: 8px;
+            border-left: 5px solid #ccc;
+        }
+
+        .data-group.true { border-color: var(--accent-red); }
+        .data-group.compass { border-color: var(--accent-green); } /* Changed to match image logic better (S20W) */
+
+        .data-group label {
+            display: block;
+            font-size: 12px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            margin-bottom: 5px;
+            font-weight: bold;
+        }
+
+        .input-display {
+            font-size: 24px;
+            font-weight: bold;
+            font-family: monospace;
+            width: 100%;
+            padding: 5px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            background: white;
+        }
+
+        .toggles {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 10px;
+        }
+
+        .checkbox-wrapper {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            cursor: pointer;
+        }
+        
+        .checkbox-wrapper input { cursor: pointer; }
+
+        /* Visibility Classes */
+        .hidden { display: none !important; opacity: 0 !important; visibility: hidden; }
+
+        .hint {
+            font-size: 12px;
+            color: #666;
+            margin-top: 5px;
+        }
+
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="compass-area">
+        <svg id="compassSvg" viewBox="0 0 400 400">
+            <!-- Definitions for arrowheads -->
+            <defs>
+                <marker id="arrowhead-blue" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+                    <polygon points="0 0, 10 3.5, 0 7" fill="#0099ff" />
+                </marker>
+                 <marker id="arrowhead-red" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+                    <polygon points="0 0, 10 3.5, 0 7" fill="#dc143c" />
+                </marker>
+                 <marker id="arrowhead-green" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+                    <polygon points="0 0, 10 3.5, 0 7" fill="#00aa00" />
+                </marker>
+            </defs>
+
+            <!-- Outer Circle -->
+            <circle cx="200" cy="200" r="180" stroke="black" stroke-width="2" fill="none" />
+            
+            <!-- Grid Lines -->
+            <line x1="200" y1="20" x2="200" y2="380" stroke="black" stroke-width="1.5" /> <!-- N-S -->
+            <line x1="20" y1="200" x2="380" y2="200" stroke="black" stroke-width="1.5" /> <!-- W-E -->
+            <line x1="72" y1="72" x2="328" y2="328" stroke="#999" stroke-width="1" /> <!-- NW-SE -->
+            <line x1="328" y1="72" x2="72" y2="328" stroke="#999" stroke-width="1" /> <!-- NE-SW -->
+
+            <!-- Labels -->
+            <text x="200" y="35" class="cardinal-label">N</text>
+            <text x="200" y="365" class="cardinal-label">S</text>
+            <text x="365" y="200" class="cardinal-label">E</text>
+            <text x="35" y="200" class="cardinal-label">W</text>
+            
+            <text x="315" y="60" class="sub-cardinal-label">NE</text>
+            <text x="315" y="340" class="sub-cardinal-label">SE</text>
+            <text x="85" y="340" class="sub-cardinal-label">SW</text>
+            <text x="85" y="60" class="sub-cardinal-label">NW</text>
+
+            <!-- Dynamic Elements Group -->
+            
+            <!-- True Bearing Arc (Red) -->
+            <path id="true-arc" d="" marker-end="url(#arrowhead-red)"/>
+            <text id="true-label" x="0" y="0"></text>
+
+            <!-- Compass Bearing Arc (Green) -->
+            <path id="compass-arc" d="" marker-end="url(#arrowhead-green)" />
+            <text id="compass-label" x="0" y="0"></text>
+
+            <!-- The Needle (Blue) - drawn pointing North (0,-1), rotated by transform -->
+            <g id="needle-group">
+                <line id="needle" x1="200" y1="200" x2="200" y2="60" marker-end="url(#arrowhead-blue)" />
+                <circle cx="200" cy="200" r="5" fill="#0099ff" />
+            </g>
+        </svg>
+    </div>
+
+    <div class="controls-area">
+        <h1>Bearing Converter</h1>
+        <p style="margin-top:-10px; font-size: 0.9em; color:#666;">Drag the needle or edit values.</p>
+
+        <!-- True Bearing Controls -->
+        <div class="data-group true" id="box-true-val">
+            <label>True Bearing</label>
+            <input type="text" id="input-true" class="input-display" value="200°T">
+            <div class="hint">Format: 000 - 360</div>
+        </div>
+
+        <!-- Compass Bearing Controls -->
+        <div class="data-group compass" id="box-comp-val">
+            <label>Compass Bearing</label>
+            <input type="text" id="input-compass" class="input-display" value="S 20° W">
+            <div class="hint">Format: [N/S] [angle] [E/W]</div>
+        </div>
+
+        <!-- Toggles -->
+        <div class="toggles">
+            <strong>Show / Hide Elements:</strong>
+            
+            <label class="checkbox-wrapper">
+                <input type="checkbox" id="chk-true-val" checked> True Bearing Value (Box)
+            </label>
+            
+            <label class="checkbox-wrapper">
+                <input type="checkbox" id="chk-comp-val" checked> Compass Bearing Value (Box)
+            </label>
+
+            <label class="checkbox-wrapper">
+                <input type="checkbox" id="chk-true-arc" checked> True Bearing Arc (Red)
+            </label>
+
+            <label class="checkbox-wrapper">
+                <input type="checkbox" id="chk-comp-arc" checked> Compass Bearing Arc (Green)
+            </label>
+
+            <label class="checkbox-wrapper">
+                <input type="checkbox" id="chk-true-lbl" checked> True Bearing Label (on Arc)
+            </label>
+
+            <label class="checkbox-wrapper">
+                <input type="checkbox" id="chk-comp-lbl" checked> Compass Bearing Label (on Arc)
+            </label>
+        </div>
+    </div>
+</div>
+
+<script>
+    // --- State ---
+    // Single source of truth: Angle in degrees (0 = North, Clockwise)
+    let currentAngle = 200; 
+
+    // --- DOM Elements ---
+    const svg = document.getElementById('compassSvg');
+    const needleGroup = document.getElementById('needle-group');
+    const trueArc = document.getElementById('true-arc');
+    const compassArc = document.getElementById('compass-arc');
+    const trueLabel = document.getElementById('true-label');
+    const compassLabel = document.getElementById('compass-label');
+    
+    const inputTrue = document.getElementById('input-true');
+    const inputCompass = document.getElementById('input-compass');
+
+    // --- Helper Math Functions ---
+
+    // Convert polar coordinates to Cartesian (SVG) coordinates
+    // Center is (200, 200). radius is distance. angle is degrees (0=North, Clockwise)
+    function polarToCartesian(centerX, centerY, radius, angleInDegrees) {
+        // Standard Math assumes 0 is East and Counter-Clockwise.
+        // We need to convert Navigation (0=N, CW) to Math (0=E, CCW).
+        // Math Angle = (90 - Nav Angle)
+        var angleInRadians = (angleInDegrees - 90) * Math.PI / 180.0;
+
+        return {
+            x: centerX + (radius * Math.cos(angleInRadians)),
+            y: centerY + (radius * Math.sin(angleInRadians))
+        };
+    }
+
+    // Create SVG Path 'd' attribute for an arc
+    function describeArc(x, y, radius, startAngle, endAngle) {
+        // SVG Arcs need standard angles (0=East, Clockwise for SVG coordinates usually, but let's stick to our specific conversion logic)
+        
+        var start = polarToCartesian(x, y, radius, endAngle);
+        var end = polarToCartesian(x, y, radius, startAngle);
+
+        // Logic for large arc flag (if angle > 180)
+        var largeArcFlag = endAngle - startAngle <= 180 ? "0" : "1";
+        
+        // Handle the case where we cross 360/0 boundary visually if needed, 
+        // but here we will construct arcs simply.
+        
+        // Corrections for drawing direction:
+        // We draw clockwise from start to end.
+        
+        var d = [
+            "M", start.x, start.y, 
+            "A", radius, radius, 0, largeArcFlag, 0, end.x, end.y
+        ].join(" ");
+
+        return d;
+    }
+
+    // Standard Arc drawing specifically for this app
+    // Start and End are Navigation angles (0=N).
+    // Sweep is usually 1 (clockwise)
+    function getArcPath(radius, startDeg, endDeg, clockwise = true) {
+        // Convert to Cartesian
+        // Note: SVG Coordinate system Y is down.
+        // 0 deg (N) -> (200, 200-r)
+        // 90 deg (E) -> (200+r, 200)
+        
+        // Calculate angle difference
+        let diff = endDeg - startDeg;
+        if (diff < 0) diff += 360;
+        
+        const largeArc = diff > 180 ? 1 : 0;
+        const sweep = clockwise ? 1 : 0;
+
+        const start = polarToCartesian(200, 200, radius, startDeg);
+        const end = polarToCartesian(200, 200, radius, endDeg);
+
+        return `M ${start.x} ${start.y} A ${radius} ${radius} 0 ${largeArc} ${sweep} ${end.x} ${end.y}`;
+    }
+
+
+    // --- Core Logic ---
+
+    function updateVisuals(angle) {
+        // Normalize angle 0-360
+        angle = (angle % 360 + 360) % 360; 
+
+        // 1. Rotate Needle
+        // We rotate the group around center (200, 200)
+        needleGroup.setAttribute('transform', `rotate(${angle}, 200, 200)`);
+
+        // 2. True Bearing Arc (Red) - Always starts at N (0) and goes clockwise to angle
+        // If angle is 0, hide arc
+        if (Math.abs(angle) < 0.1 || Math.abs(angle - 360) < 0.1) {
+            trueArc.setAttribute('d', '');
+            trueLabel.textContent = '';
+        } else {
+            // Draw arc from 0 to angle
+            // Radius 60
+            trueArc.setAttribute('d', getArcPath(60, 0, angle, true));
+            
+            // Label Position
+            // Place text at half angle + offset radius
+            const labelPos = polarToCartesian(200, 200, 85, angle / 2);
+            trueLabel.setAttribute('x', labelPos.x);
+            trueLabel.setAttribute('y', labelPos.y);
+            trueLabel.textContent = Math.round(angle) + "°";
+        }
+
+        // 3. Compass Bearing Arc (Green) & Quadrant Logic
+        let quadrant = "";
+        let qAngle = 0;
+        let startArc = 0;
+        let endArc = 0;
+        let textAngle = 0;
+
+        if (angle >= 0 && angle <= 90) {
+            quadrant = "NE";
+            qAngle = angle;
+            // Arc from N(0) to Angle
+            startArc = 0; endArc = angle;
+        } else if (angle > 90 && angle <= 180) {
+            quadrant = "SE";
+            qAngle = 180 - angle;
+            // Arc from S(180) to Angle (CounterClockwise relative to circle, but visual is S to Arrow)
+            startArc = 180; endArc = angle;
+        } else if (angle > 180 && angle <= 270) {
+            quadrant = "SW";
+            qAngle = angle - 180;
+            // Arc from S(180) to Angle
+            startArc = 180; endArc = angle;
+        } else {
+            quadrant = "NW";
+            qAngle = 360 - angle;
+            // Arc from N(0 or 360) to Angle. 
+            // Draw from N(360/0) to Angle counter-clockwise
+            startArc = 0; endArc = angle; 
+        }
+
+        // Generate Compass Text
+        let compText = "";
+        if (angle === 0 || angle === 360) compText = "N";
+        else if (angle === 90) compText = "E";
+        else if (angle === 180) compText = "S";
+        else if (angle === 270) compText = "W";
+        else {
+            const letter1 = quadrant[0]; // N or S
+            const letter2 = quadrant[1]; // E or W
+            compText = `${letter1} ${Math.round(qAngle)}° ${letter2}`;
+        }
+
+        // Draw Compass Arc (Green)
+        // Radius 100
+        // Logic: Always start from Cardinal (0 or 180) towards the needle
+        if (qAngle < 1) {
+             compassArc.setAttribute('d', '');
+             compassLabel.textContent = '';
+        } else {
+            // Determine sweep direction
+            // 1st Quad (0-90): 0 -> angle (CW)
+            // 2nd Quad (90-180): 180 -> angle (CCW - inverse path logic)
+            // 3rd Quad (180-270): 180 -> angle (CW)
+            // 4th Quad (270-360): 0 -> angle (CCW)
+            
+            let path = "";
+            let midAngle = 0;
+            
+            if (quadrant === "NE") {
+                path = getArcPath(100, 0, angle, true);
+                midAngle = angle / 2;
+            } else if (quadrant === "SE") {
+                // To draw CCW from 180 to angle, we can draw CW from angle to 180 and reverse marker? 
+                // Or just use SVG sweep flag. getArcPath defaults to sweep=1.
+                // Let's manually call SVG logic for CCW
+                let start = polarToCartesian(200, 200, 100, 180);
+                let end = polarToCartesian(200, 200, 100, angle);
+                path = `M ${start.x} ${start.y} A 100 100 0 0 0 ${end.x} ${end.y}`;
+                midAngle = angle + (180 - angle)/2;
+            } else if (quadrant === "SW") {
+                path = getArcPath(100, 180, angle, true);
+                midAngle = 180 + (angle - 180)/2;
+            } else if (quadrant === "NW") {
+                // CCW from 0 to angle
+                let start = polarToCartesian(200, 200, 100, 0); // 0 is top
+                let end = polarToCartesian(200, 200, 100, angle);
+                path = `M ${start.x} ${start.y} A 100 100 0 0 0 ${end.x} ${end.y}`;
+                midAngle = angle + (360-angle)/2;
+            }
+
+            compassArc.setAttribute('d', path);
+
+            // Label
+            const cLabelPos = polarToCartesian(200, 200, 130, midAngle);
+            compassLabel.setAttribute('x', cLabelPos.x);
+            compassLabel.setAttribute('y', cLabelPos.y);
+            compassLabel.textContent = Math.round(qAngle) + "°";
+        }
+        
+        // Update DOM Inputs if they aren't focused (to avoid annoying typing issues)
+        if (document.activeElement !== inputTrue) {
+            inputTrue.value = Math.round(angle).toString().padStart(3, '0') + "°T";
+        }
+        if (document.activeElement !== inputCompass) {
+            inputCompass.value = compText;
+        }
+
+        currentAngle = angle;
+    }
+
+    // --- Interaction: Dragging ---
+
+    let isDragging = false;
+
+    function handleDrag(e) {
+        if (!isDragging) return;
+        e.preventDefault();
+
+        // Get coordinates relative to SVG center
+        const rect = svg.getBoundingClientRect();
+        // Handle both mouse and touch
+        const clientX = e.clientX || e.touches[0].clientX;
+        const clientY = e.clientY || e.touches[0].clientY;
+
+        const centerX = rect.left + rect.width / 2;
+        const centerY = rect.top + rect.height / 2;
+
+        const dx = clientX - centerX;
+        const dy = clientY - centerY;
+
+        // Calculate angle
+        // atan2 returns radians from -PI to PI. 0 is positive X (East).
+        let theta = Math.atan2(dy, dx); 
+        let deg = theta * 180 / Math.PI;
+
+        // Convert Math degrees (0=E, CW=Positive Y) to Navigation (0=N, CW)
+        // Math: 0=E, 90=S, 180=W, -90=N
+        // Nav:  0=N, 90=E, 180=S, 270=W
+        
+        // Let's just adjust based on offset.
+        // At -90 (Math), we want 0 (Nav).
+        // At 0 (Math), we want 90 (Nav).
+        let navDeg = deg + 90;
+        if (navDeg < 0) navDeg += 360; // Normalize
+
+        updateVisuals(navDeg);
+    }
+
+    svg.addEventListener('mousedown', (e) => { isDragging = true; handleDrag(e); });
+    window.addEventListener('mousemove', handleDrag);
+    window.addEventListener('mouseup', () => { isDragging = false; });
+
+    // Touch support
+    svg.addEventListener('touchstart', (e) => { isDragging = true; handleDrag(e); });
+    window.addEventListener('touchmove', handleDrag);
+    window.addEventListener('touchend', () => { isDragging = false; });
+
+
+    // --- Interaction: Inputs ---
+
+    inputTrue.addEventListener('change', (e) => {
+        let val = e.target.value.replace(/[^0-9.]/g, '');
+        let num = parseFloat(val);
+        if (!isNaN(num)) {
+            updateVisuals(num);
+        }
+    });
+
+    inputCompass.addEventListener('change', (e) => {
+        // Parse format like S 20 W or N20E
+        let str = e.target.value.toUpperCase().trim();
+        
+        // Regex to find components
+        // Looks for N or S, then a number, then E or W
+        const regex = /([NS])\s*(\d*\.?\d+)\s*.*([EW])/;
+        const match = str.match(regex);
+
+        if (match) {
+            const startDir = match[1];
+            const angleVal = parseFloat(match[2]);
+            const sideDir = match[3];
+
+            let finalAngle = 0;
+
+            if (startDir === 'N') {
+                if (sideDir === 'E') finalAngle = angleVal;       // NE
+                if (sideDir === 'W') finalAngle = 360 - angleVal; // NW
+            } else if (startDir === 'S') {
+                if (sideDir === 'E') finalAngle = 180 - angleVal; // SE
+                if (sideDir === 'W') finalAngle = 180 + angleVal; // SW
+            }
+
+            updateVisuals(finalAngle);
+        } else {
+            // Check cardinals
+            if (str === 'N') updateVisuals(0);
+            if (str === 'E') updateVisuals(90);
+            if (str === 'S') updateVisuals(180);
+            if (str === 'W') updateVisuals(270);
+        }
+    });
+
+
+    // --- Toggles ---
+    
+    const mapToggleToElement = [
+        { chk: 'chk-true-val', el: 'box-true-val' }, // Hides the whole input box
+        { chk: 'chk-comp-val', el: 'box-comp-val' },
+        { chk: 'chk-true-arc', el: 'true-arc' },
+        { chk: 'chk-comp-arc', el: 'compass-arc' },
+        { chk: 'chk-true-lbl', el: 'true-label' },
+        { chk: 'chk-comp-lbl', el: 'compass-label' },
+    ];
+
+    mapToggleToElement.forEach(item => {
+        document.getElementById(item.chk).addEventListener('change', (e) => {
+            const el = document.getElementById(item.el);
+            if (e.target.checked) {
+                el.classList.remove('hidden');
+            } else {
+                el.classList.add('hidden');
+            }
+        });
+    });
+
+
+    // --- Initialize ---
+    updateVisuals(200);
+
+</script>
+
+</body>
+</html>
